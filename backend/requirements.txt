@@ -7,5 +7,4 @@ numpy
 beautifulsoup4
 pypdf
 playwright
-sentence-transformers
 google-genai

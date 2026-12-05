@@ -25,8 +25,8 @@ from bs4 import BeautifulSoup
 from pypdf import PdfReader
 from playwright.sync_api import sync_playwright
 
-from sentence_transformers import SentenceTransformer
 from google import genai
+from google.genai import types
 
 
 # ============================================================
@@ -86,26 +86,68 @@ else:
 # EMBEDDING MODEL
 # ============================================================
 
-embedding_model = None
+EMBEDDING_MODEL = "gemini-embedding-001"
+EMBEDDING_DIMENSIONS = 768
+EMBEDDING_BATCH_SIZE = 50
 
 
-def get_embedding_model():
-    global embedding_model
+def generate_embeddings(texts, task_type):
 
-    if embedding_model is None:
-        print("=" * 70)
-        print("Loading embedding model...")
-        print("Model: all-MiniLM-L6-v2")
-
-        embedding_model = SentenceTransformer(
-            "all-MiniLM-L6-v2"
+    if not gemini_client:
+        raise RuntimeError(
+            "Gemini client is not initialized"
         )
 
-        print("Embedding model loaded")
-        print("=" * 70)
+    all_embeddings = []
 
-    return embedding_model
+    for start in range(
+        0,
+        len(texts),
+        EMBEDDING_BATCH_SIZE
+    ):
 
+        batch = texts[
+            start:start + EMBEDDING_BATCH_SIZE
+        ]
+
+        response = gemini_client.models.embed_content(
+            model=EMBEDDING_MODEL,
+            contents=batch,
+            config=types.EmbedContentConfig(
+                task_type=task_type,
+                output_dimensionality=EMBEDDING_DIMENSIONS
+            )
+        )
+
+        if not response.embeddings:
+            raise RuntimeError(
+                "Gemini returned empty embeddings"
+            )
+
+        if len(response.embeddings) != len(batch):
+            raise RuntimeError(
+                "Embedding count does not match input count"
+            )
+
+        for embedding in response.embeddings:
+            all_embeddings.append(
+                embedding.values
+            )
+
+    embeddings = np.asarray(
+        all_embeddings,
+        dtype="float32"
+    )
+
+    norms = np.linalg.norm(
+        embeddings,
+        axis=1,
+        keepdims=True
+    )
+
+    norms[norms == 0] = 1
+
+    return embeddings / norms
 
 # ============================================================
 # RAG STORAGE
@@ -822,11 +864,30 @@ def get_rag_storage_paths(filename: str):
         RAG_STORAGE_DIR / f"{key}.json"
     )
 
-
 def rag_index_is_saved(filename: str) -> bool:
     embeddings_path, chunks_path = get_rag_storage_paths(filename)
-    return embeddings_path.exists() and chunks_path.exists()
 
+    if not embeddings_path.exists() or not chunks_path.exists():
+        return False
+
+    try:
+        embeddings = np.load(
+            embeddings_path,
+            mmap_mode="r",
+            allow_pickle=False
+        )
+
+        if embeddings.ndim != 2 or embeddings.shape[1] != EMBEDDING_DIMENSIONS:
+            return False
+
+        chunks = json.loads(
+            chunks_path.read_text(encoding="utf-8")
+        )
+
+        return len(embeddings) == len(chunks)
+
+    except Exception:
+        return False
 
 def save_rag_index(filename: str, embeddings, chunks):
     embeddings_path, chunks_path = get_rag_storage_paths(filename)
@@ -923,17 +984,9 @@ def build_rag_index(
         for chunk in chunks
     ]
 
-    model = get_embedding_model()
-
-    print(
-        "Creating embeddings..."
-    )
-
-    embeddings = model.encode(
+    embeddings = generate_embeddings(
         texts,
-        convert_to_numpy=True,
-        normalize_embeddings=True,
-        show_progress_bar=False
+        "RETRIEVAL_DOCUMENT"
     )
 
     embeddings = np.asarray(
@@ -1057,17 +1110,9 @@ def search_rag(filename: str, question: str, top_k=5):
     if not chunks:
         return []
 
-    model = get_embedding_model()
-
-    question_embedding = model.encode(
+    question_embedding = generate_embeddings(
         [question],
-        convert_to_numpy=True,
-        normalize_embeddings=True
-    )
-
-    question_embedding = np.asarray(
-        question_embedding,
-        dtype="float32"
+        "RETRIEVAL_QUERY"
     )
 
     semantic_scores = np.dot(
@@ -1211,7 +1256,7 @@ def search_rag(filename: str, question: str, top_k=5):
     if financial_question and financial_terms:
 
         financial_matches = []
-        requested_years = re.findall(r"\b(?:20\d{2})\b", question_lower)
+        requested_years = re.findall(r"\\b(?:20\\d{2})\\b", question_lower)
 
         for item in ranked:
 
@@ -1244,22 +1289,6 @@ def search_rag(filename: str, question: str, top_k=5):
             reverse=True
         )
 
-        # Ensure each requested financial metric gets relevant context
-        for term in financial_terms:
-
-            term_matches = [
-                match[4]
-                for match in financial_matches
-                if term in match[4]["text"].lower()
-            ]
-
-            if term_matches and len(selected) < top_k:
-                add_chunk(term_matches[0])
-
-                if len(term_matches) > 1 and len(selected) < top_k:
-                    add_chunk(term_matches[1])
-
-        # Fill remaining financial slots with the strongest matches
         for match in financial_matches:
             if len(selected) >= top_k:
                 break
@@ -2290,12 +2319,15 @@ async def startup_event():
 
     print(
         "RAG embedding model:",
-        "all-MiniLM-L6-v2"
+        EMBEDDING_MODEL
+    )
+
+    print(
+        "RAG embedding dimensions:",
+        EMBEDDING_DIMENSIONS
     )
 
     print("=" * 70)
-
-
 # ============================================================
 # SEC HELPER FUNCTIONS
 # ============================================================
@@ -2625,18 +2657,9 @@ async def ingest_sec_filing(filing_url: str, filename: str):
         chunk["text"] for chunk in chunks
     ]
 
-    model = get_embedding_model()
-
-    embeddings = model.encode(
+    embeddings = generate_embeddings(
         texts,
-        convert_to_numpy=True,
-        normalize_embeddings=True,
-        show_progress_bar=False
-    )
-
-    embeddings = np.asarray(
-        embeddings,
-        dtype="float32"
+        "RETRIEVAL_DOCUMENT"
     )
 
     # Save embeddings and chunks
