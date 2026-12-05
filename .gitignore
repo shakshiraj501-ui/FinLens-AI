@@ -1,0 +1,40 @@
+# Environment variables and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+venv_py314_backup/
+
+# Node
+node_modules/
+dist/
+
+# IDE and system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# Financial documents and generated data
+*.pdf
+backend/downloads/
+backend/uploads/
+backend/rag_indexes/
+
+# Temporary HTML files
+backend/*.html
+
+# Python backup files
+*.backup
+*.backup-*
+*.before-*
+*_backup*.py
+*_before_*.py
+*.backup.*
+patch_*.py

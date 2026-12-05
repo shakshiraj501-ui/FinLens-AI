@@ -1,0 +1,1432 @@
+/* =====================================================
+   FINLENS AI
+   PREMIUM FINANCIAL INTELLIGENCE UI
+===================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+
+/* =====================================================
+   RESET
+===================================================== */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+
+html {
+  scroll-behavior: smooth;
+}
+
+
+body {
+  margin: 0;
+
+  font-family: "Inter", sans-serif;
+
+  background: #07050f;
+
+  color: white;
+
+  overflow-x: hidden;
+}
+
+
+/* =====================================================
+   MAIN PAGE
+===================================================== */
+
+.landing-page {
+  min-height: 100vh;
+
+  width: 100%;
+
+  position: relative;
+
+  overflow: hidden;
+
+  display: flex;
+
+  flex-direction: column;
+
+  background:
+    radial-gradient(
+      circle at 50% 35%,
+      rgba(119, 72, 255, 0.20),
+      transparent 35%
+    ),
+    linear-gradient(
+      135deg,
+      #07050f 0%,
+      #0c0818 45%,
+      #05040b 100%
+    );
+}
+
+
+/* =====================================================
+   HEADER
+===================================================== */
+
+.landing-header {
+  width: 100%;
+
+  padding: 28px 45px;
+
+  display: flex;
+
+  justify-content: flex-end;
+
+  align-items: center;
+
+  position: relative;
+
+  z-index: 20;
+}
+
+
+/* =====================================================
+   SIGN IN BUTTON
+===================================================== */
+
+.signin-btn {
+  padding: 11px 24px;
+
+  border-radius: 10px;
+
+  border: 1px solid rgba(255, 255, 255, 0.18);
+
+  background: rgba(255, 255, 255, 0.06);
+
+  color: white;
+
+  font-family: "Inter", sans-serif;
+
+  font-size: 14px;
+
+  font-weight: 600;
+
+  cursor: pointer;
+
+  transition: all 0.3s ease;
+
+  backdrop-filter: blur(12px);
+}
+
+
+.signin-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+
+  border-color: rgba(255, 255, 255, 0.35);
+
+  transform: translateY(-2px);
+}
+
+
+/* =====================================================
+   HERO
+===================================================== */
+
+.hero {
+  flex: 1;
+
+  width: 100%;
+
+  display: flex;
+
+  flex-direction: column;
+
+  align-items: center;
+
+  justify-content: center;
+
+  position: relative;
+
+  z-index: 5;
+
+  padding: 30px 20px 140px;
+}
+
+
+/* =====================================================
+   BRAND
+===================================================== */
+
+.main-brand {
+  display: flex;
+
+  flex-direction: column;
+
+  align-items: center;
+
+  text-align: center;
+
+  position: relative;
+
+  z-index: 5;
+
+  margin-bottom: 38px;
+}
+
+
+/* =====================================================
+   LOGO
+===================================================== */
+
+.main-brand-icon {
+  width: 64px;
+
+  height: 64px;
+
+  display: flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+  margin-bottom: 22px;
+
+  border-radius: 18px;
+
+  font-size: 34px;
+
+  color: white;
+
+  background:
+    linear-gradient(
+      135deg,
+      rgba(155, 104, 255, 0.35),
+      rgba(84, 40, 180, 0.15)
+    );
+
+  border: 1px solid rgba(255, 255, 255, 0.14);
+
+  box-shadow:
+    0 0 40px rgba(129, 74, 255, 0.25);
+
+  backdrop-filter: blur(15px);
+}
+
+
+/* =====================================================
+   FINLENS AI TITLE
+===================================================== */
+
+.finlens-title {
+  color: #ffffff;
+
+  font-size: clamp(42px, 6vw, 76px);
+
+  font-weight: 800;
+
+  line-height: 1;
+
+  letter-spacing: -3px;
+
+  margin: 0;
+
+  text-shadow:
+    0 0 30px rgba(255, 255, 255, 0.08);
+}
+
+
+/* =====================================================
+   URL SECTION
+===================================================== */
+
+.url-section {
+  width: min(850px, 92%);
+
+  display: flex;
+
+  flex-direction: column;
+
+  align-items: flex-end;
+
+  position: relative;
+
+  z-index: 10;
+}
+
+
+/* =====================================================
+   URL BOX
+===================================================== */
+
+.url-box {
+  width: 100%;
+
+  height: 74px;
+
+  display: flex;
+
+  align-items: center;
+
+  padding: 8px 22px;
+
+  border-radius: 18px;
+
+  background: rgba(255, 255, 255, 0.055);
+
+  border: 1px solid rgba(255, 255, 255, 0.14);
+
+  box-shadow:
+    0 20px 70px rgba(0, 0, 0, 0.35),
+    0 0 50px rgba(113, 67, 255, 0.08);
+
+  backdrop-filter: blur(20px);
+
+  transition: all 0.3s ease;
+}
+
+
+.url-box:focus-within {
+  border-color: rgba(154, 110, 255, 0.6);
+
+  box-shadow:
+    0 20px 70px rgba(0, 0, 0, 0.4),
+    0 0 50px rgba(113, 67, 255, 0.18);
+}
+
+
+/* =====================================================
+   LINK ICON
+===================================================== */
+
+.link-icon {
+  width: 30px;
+
+  flex-shrink: 0;
+
+  font-size: 22px;
+
+  color: rgba(255, 255, 255, 0.55);
+}
+
+
+/* =====================================================
+   INPUT
+===================================================== */
+
+.url-box input {
+  flex: 1;
+
+  height: 56px;
+
+  padding: 0 15px;
+
+  border: none;
+
+  outline: none;
+
+  background: transparent;
+
+  color: white;
+
+  font-family: "Inter", sans-serif;
+
+  font-size: 15px;
+}
+
+
+.url-box input::placeholder {
+  color: rgba(255, 255, 255, 0.38);
+}
+
+
+/* =====================================================
+   START ANALYSIS BUTTON
+===================================================== */
+
+.analysis-btn {
+  height: 52px;
+
+  margin-top: 14px;
+
+  padding: 0 25px;
+
+  border: none;
+
+  border-radius: 12px;
+
+  background:
+    linear-gradient(
+      135deg,
+      #8d5cff,
+      #6232d7
+    );
+
+  color: white;
+
+  font-family: "Inter", sans-serif;
+
+  font-size: 14px;
+
+  font-weight: 700;
+
+  cursor: pointer;
+
+  white-space: nowrap;
+
+  transition: all 0.3s ease;
+
+  box-shadow:
+    0 10px 30px rgba(111, 63, 255, 0.25);
+}
+
+
+.analysis-btn:hover {
+  transform: translateY(-2px);
+
+  box-shadow:
+    0 14px 40px rgba(111, 63, 255, 0.4);
+}
+
+
+.analysis-btn:active {
+  transform: translateY(0);
+}
+
+
+.analysis-btn:disabled {
+  opacity: 0.65;
+
+  cursor: not-allowed;
+
+  transform: none;
+}
+
+
+/* =====================================================
+   TAGLINE
+===================================================== */
+
+.hero-tagline {
+  width: min(850px, 92%);
+
+  margin-top: 10px;
+
+  color: rgba(255, 255, 255, 0.45);
+
+  font-size: 12px;
+
+  font-weight: 400;
+
+  text-align: left;
+
+  letter-spacing: 0.2px;
+
+  position: relative;
+
+  z-index: 5;
+}
+
+
+/* =====================================================
+   DECORATIVE LENS
+===================================================== */
+
+.lens-visual {
+  position: absolute;
+
+  width: 520px;
+
+  height: 520px;
+
+  right: -180px;
+
+  bottom: -240px;
+
+  display: flex;
+
+  align-items: center;
+
+  justify-content: center;
+
+  z-index: 1;
+
+  pointer-events: none;
+}
+
+
+/* =====================================================
+   LENS RINGS
+===================================================== */
+
+.lens-ring {
+  position: absolute;
+
+  border-radius: 50%;
+
+  border: 1px solid rgba(139, 92, 246, 0.25);
+
+  box-shadow:
+    0 0 60px rgba(112, 65, 255, 0.08);
+}
+
+
+.ring-one {
+  width: 520px;
+
+  height: 520px;
+}
+
+
+.ring-two {
+  width: 360px;
+
+  height: 360px;
+
+  border-color: rgba(139, 92, 246, 0.35);
+}
+
+
+/* =====================================================
+   LENS CORE
+===================================================== */
+
+.lens-core {
+  width: 170px;
+
+  height: 170px;
+
+  border-radius: 50%;
+
+  background:
+    radial-gradient(
+      circle,
+      rgba(160, 110, 255, 0.25),
+      rgba(77, 37, 150, 0.05) 60%,
+      transparent 70%
+    );
+
+  box-shadow:
+    0 0 100px rgba(122, 71, 255, 0.2);
+}
+
+
+/* =====================================================
+   PURPLE GLOW
+===================================================== */
+
+.purple-glow {
+  position: absolute;
+
+  border-radius: 50%;
+
+  filter: blur(100px);
+
+  pointer-events: none;
+
+  z-index: 0;
+}
+
+
+.glow-one {
+  width: 420px;
+
+  height: 420px;
+
+  left: -180px;
+
+  top: 20%;
+
+  background: rgba(107, 54, 255, 0.12);
+}
+
+
+.glow-two {
+  width: 350px;
+
+  height: 350px;
+
+  right: 10%;
+
+  top: -180px;
+
+  background: rgba(151, 87, 255, 0.12);
+}
+
+
+/* =====================================================
+   GRID BACKGROUND
+===================================================== */
+
+.grid-background {
+  position: absolute;
+
+  inset: 0;
+
+  background-image:
+    linear-gradient(
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.025) 1px,
+      transparent 1px
+    );
+
+  background-size: 60px 60px;
+
+  mask-image:
+    radial-gradient(
+      ellipse at center,
+      black 10%,
+      transparent 75%
+    );
+
+  pointer-events: none;
+
+  z-index: 0;
+}
+
+
+/* =====================================================
+   RESPONSIVE
+===================================================== */
+
+@media (max-width: 768px) {
+
+  .landing-header {
+    padding: 20px;
+  }
+
+  .hero {
+    padding: 30px 15px 120px;
+  }
+
+  .finlens-title {
+    font-size: 48px;
+
+    letter-spacing: -2px;
+  }
+
+  .url-section {
+    width: 94%;
+  }
+
+  .url-box {
+    height: 70px;
+
+    padding: 8px 15px;
+  }
+
+  .url-box input {
+    font-size: 14px;
+
+    padding: 0 8px;
+  }
+
+  .analysis-btn {
+    margin-top: 12px;
+  }
+
+  .hero-tagline {
+    width: 94%;
+
+    font-size: 11px;
+  }
+
+  .lens-visual {
+    width: 350px;
+
+    height: 350px;
+
+    right: -180px;
+
+    bottom: -170px;
+  }
+
+  .ring-one {
+    width: 350px;
+
+    height: 350px;
+  }
+
+  .ring-two {
+    width: 240px;
+
+    height: 240px;
+  }
+}
+
+
+/* =====================================================
+   SMALL MOBILE
+===================================================== */
+
+@media (max-width: 480px) {
+
+  .finlens-title {
+    font-size: 40px;
+  }
+
+  .main-brand-icon {
+    width: 54px;
+
+    height: 54px;
+
+    font-size: 28px;
+  }
+
+  .url-box {
+    height: 64px;
+  }
+
+  .link-icon {
+    display: none;
+  }
+
+  .url-box input {
+    font-size: 13px;
+  }
+
+  .analysis-btn {
+    height: 48px;
+
+    padding: 0 20px;
+
+    font-size: 13px;
+  }
+}
+/* =========================================
+   SCRAPING ERROR
+========================================= */
+
+.scrape-error {
+  width: min(850px, 92%);
+  margin-top: 20px;
+  padding: 14px 18px;
+
+  border-radius: 12px;
+
+  background: rgba(255, 70, 70, 0.08);
+  border: 1px solid rgba(255, 70, 70, 0.2);
+
+  color: #ff9b9b;
+  font-size: 13px;
+
+  position: relative;
+  z-index: 10;
+}
+
+
+/* =========================================
+   DOCUMENT RESULTS
+========================================= */
+
+.documents-section {
+  width: min(850px, 92%);
+  margin-top: 40px;
+
+  position: relative;
+  z-index: 10;
+}
+
+.documents-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+
+  margin-bottom: 20px;
+}
+
+.documents-label {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+
+  margin-bottom: 8px;
+}
+
+.documents-header h2 {
+  color: white;
+  font-size: 26px;
+  font-weight: 700;
+
+  margin-bottom: 8px;
+}
+
+.documents-message {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 13px;
+}
+
+
+/* =========================================
+   NEW SEARCH BUTTON
+========================================= */
+
+.new-search-btn {
+  padding: 10px 16px;
+
+  border-radius: 10px;
+
+  border: 1px solid rgba(255, 255, 255, 0.15);
+
+  background: rgba(255, 255, 255, 0.05);
+
+  color: white;
+
+  font-family: "Inter", sans-serif;
+  font-size: 13px;
+
+  cursor: pointer;
+}
+
+
+/* =========================================
+   DOCUMENT CARD
+========================================= */
+
+.documents-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.document-card {
+  width: 100%;
+  min-height: 82px;
+
+  display: flex;
+  align-items: center;
+
+  gap: 18px;
+
+  padding: 16px 20px;
+
+  border-radius: 14px;
+
+  text-decoration: none;
+
+  background: rgba(255, 255, 255, 0.05);
+
+  border: 1px solid rgba(255, 255, 255, 0.1);
+
+  backdrop-filter: blur(15px);
+
+  transition: all 0.25s ease;
+}
+
+.document-card:hover {
+  background: rgba(255, 255, 255, 0.09);
+
+  border-color: rgba(141, 92, 255, 0.5);
+
+  transform: translateY(-2px);
+}
+
+
+/* =========================================
+   DOCUMENT ICON
+========================================= */
+
+.document-icon {
+  width: 46px;
+  height: 46px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  border-radius: 12px;
+
+  background: rgba(141, 92, 255, 0.15);
+
+  border: 1px solid rgba(141, 92, 255, 0.25);
+
+  color: #c6adff;
+
+  font-size: 11px;
+  font-weight: 800;
+}
+
+
+/* =========================================
+   DOCUMENT INFO
+========================================= */
+
+.document-info {
+  flex: 1;
+}
+
+.document-info h3 {
+  color: white;
+
+  font-size: 15px;
+  font-weight: 600;
+
+  margin-bottom: 5px;
+}
+
+.document-info p {
+  color: rgba(255, 255, 255, 0.45);
+
+  font-size: 12px;
+
+  text-transform: capitalize;
+}
+
+.document-arrow {
+  color: rgba(255, 255, 255, 0.5);
+
+  font-size: 24px;
+}
+
+
+/* =========================================
+   MOBILE
+========================================= */
+
+@media (max-width: 768px) {
+  .documents-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 15px;
+  }
+
+  .documents-header h2 {
+    font-size: 22px;
+  }
+}
+/* =========================================
+   DOCUMENT ACTIONS
+========================================= */
+
+.document-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.document-open-btn,
+.document-analyze-btn {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 9px;
+
+  font-family: "Inter", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  cursor: pointer;
+  text-decoration: none;
+
+  transition: all 0.25s ease;
+}
+
+.document-open-btn {
+  color: rgba(255, 255, 255, 0.75);
+
+  background: rgba(255, 255, 255, 0.05);
+
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.document-open-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.document-analyze-btn {
+  color: white;
+
+  background:
+    linear-gradient(
+      135deg,
+      #8d5cff,
+      #6232d7
+    );
+
+  border: none;
+
+  box-shadow:
+    0 8px 24px rgba(111, 63, 255, 0.2);
+}
+
+.document-analyze-btn:hover {
+  transform: translateY(-1px);
+
+  box-shadow:
+    0 12px 30px rgba(111, 63, 255, 0.35);
+}
+
+.document-analyze-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.document-card-selected {
+  border-color: rgba(141, 92, 255, 0.55);
+
+  background:
+    rgba(141, 92, 255, 0.08);
+
+  box-shadow:
+    0 0 30px rgba(141, 92, 255, 0.08);
+}
+
+
+/* =========================================
+   AI CHAT SECTION
+========================================= */
+
+.chat-section {
+  margin-top: 32px;
+
+  width: 100%;
+
+  padding: 26px;
+
+  border-radius: 18px;
+
+  background:
+    rgba(255, 255, 255, 0.045);
+
+  border:
+    1px solid rgba(255, 255, 255, 0.12);
+
+  backdrop-filter: blur(20px);
+
+  box-shadow:
+    0 25px 80px rgba(0, 0, 0, 0.3);
+}
+
+.chat-header {
+  display: flex;
+
+  align-items: flex-end;
+
+  justify-content: space-between;
+
+  gap: 20px;
+
+  margin-bottom: 22px;
+}
+
+.chat-header h2 {
+  color: white;
+
+  font-size: 24px;
+
+  font-weight: 700;
+
+  margin-bottom: 7px;
+}
+
+.chat-document-name {
+  color: rgba(255, 255, 255, 0.45);
+
+  font-size: 12px;
+
+  word-break: break-word;
+}
+
+.rag-status {
+  padding: 8px 11px;
+
+  border-radius: 999px;
+
+  color: #cbbcff;
+
+  background:
+    rgba(141, 92, 255, 0.1);
+
+  border:
+    1px solid rgba(141, 92, 255, 0.25);
+
+  font-size: 10px;
+
+  font-weight: 800;
+
+  letter-spacing: 1px;
+
+  white-space: nowrap;
+}
+
+
+/* =========================================
+   CHAT INPUT
+========================================= */
+
+.chat-input-row {
+  display: flex;
+
+  align-items: stretch;
+
+  gap: 12px;
+}
+
+.chat-input {
+  flex: 1;
+
+  min-height: 105px;
+
+  padding: 16px;
+
+  resize: vertical;
+
+  outline: none;
+
+  border-radius: 14px;
+
+  border:
+    1px solid rgba(255, 255, 255, 0.12);
+
+  background:
+    rgba(0, 0, 0, 0.18);
+
+  color: white;
+
+  font-family: "Inter", sans-serif;
+
+  font-size: 14px;
+
+  line-height: 1.6;
+}
+
+.chat-input:focus {
+  border-color:
+    rgba(141, 92, 255, 0.6);
+
+  box-shadow:
+    0 0 30px rgba(141, 92, 255, 0.08);
+}
+
+.chat-input::placeholder {
+  color:
+    rgba(255, 255, 255, 0.35);
+}
+
+.ask-btn {
+  align-self: stretch;
+
+  min-width: 125px;
+
+  padding: 0 20px;
+
+  border: none;
+
+  border-radius: 13px;
+
+  background:
+    linear-gradient(
+      135deg,
+      #8d5cff,
+      #6232d7
+    );
+
+  color: white;
+
+  font-family: "Inter", sans-serif;
+
+  font-size: 13px;
+
+  font-weight: 700;
+
+  cursor: pointer;
+
+  transition: all 0.25s ease;
+}
+
+.ask-btn:hover {
+  transform: translateY(-1px);
+
+  box-shadow:
+    0 12px 30px rgba(111, 63, 255, 0.3);
+}
+
+.ask-btn:disabled {
+  opacity: 0.6;
+
+  cursor: not-allowed;
+
+  transform: none;
+}
+
+
+/* =========================================
+   CHAT ERROR
+========================================= */
+
+.chat-error {
+  margin-top: 14px;
+
+  padding: 13px 15px;
+
+  border-radius: 11px;
+
+  color: #ffaaaa;
+
+  background:
+    rgba(255, 70, 70, 0.08);
+
+  border:
+    1px solid rgba(255, 70, 70, 0.18);
+
+  font-size: 12px;
+}
+
+
+/* =========================================
+   ANSWER PANEL
+========================================= */
+
+.answer-panel {
+  margin-top: 22px;
+
+  padding: 21px;
+
+  border-radius: 15px;
+
+  background:
+    rgba(0, 0, 0, 0.2);
+
+  border:
+    1px solid rgba(255, 255, 255, 0.1);
+}
+
+.answer-heading {
+  display: flex;
+
+  align-items: center;
+
+  justify-content: space-between;
+
+  gap: 12px;
+
+  margin-bottom: 15px;
+
+  color:
+    rgba(255, 255, 255, 0.45);
+
+  font-size: 10px;
+
+  font-weight: 800;
+
+  letter-spacing: 1.6px;
+}
+
+.model-badge {
+  padding: 5px 8px;
+
+  border-radius: 7px;
+
+  color: #c9bbff;
+
+  background:
+    rgba(141, 92, 255, 0.1);
+
+  border:
+    1px solid rgba(141, 92, 255, 0.2);
+
+  font-size: 9px;
+
+  letter-spacing: 0;
+}
+
+.answer-text {
+  color:
+    rgba(255, 255, 255, 0.88);
+
+  font-size: 14px;
+
+  line-height: 1.75;
+
+  white-space: pre-wrap;
+}
+
+
+/* =========================================
+   SOURCE SECTION
+========================================= */
+
+.sources-section {
+  margin-top: 24px;
+
+  padding-top: 20px;
+
+  border-top:
+    1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sources-title {
+  margin-bottom: 12px;
+
+  color:
+    rgba(255, 255, 255, 0.42);
+
+  font-size: 10px;
+
+  font-weight: 800;
+
+  letter-spacing: 1.6px;
+}
+
+.sources-list {
+  display: grid;
+
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+
+  gap: 10px;
+}
+
+.source-card {
+  padding: 13px;
+
+  border-radius: 11px;
+
+  background:
+    rgba(255, 255, 255, 0.035);
+
+  border:
+    1px solid rgba(255, 255, 255, 0.08);
+}
+
+.source-top {
+  display: flex;
+
+  align-items: center;
+
+  justify-content: space-between;
+
+  gap: 8px;
+
+  margin-bottom: 8px;
+}
+
+.source-page {
+  color: #d3c5ff;
+
+  font-size: 11px;
+
+  font-weight: 700;
+}
+
+.source-score {
+  color:
+    rgba(255, 255, 255, 0.35);
+
+  font-size: 10px;
+}
+
+.source-card p {
+  color:
+    rgba(255, 255, 255, 0.58);
+
+  font-size: 11px;
+
+  line-height: 1.55;
+}
+
+
+/* =========================================
+   MOBILE CHAT
+========================================= */
+
+@media (max-width: 768px) {
+
+  .document-actions {
+    width: 100%;
+  }
+
+  .document-open-btn,
+  .document-analyze-btn {
+    flex: 1;
+  }
+
+  .chat-section {
+    padding: 18px;
+  }
+
+  .chat-header {
+    align-items: flex-start;
+
+    flex-direction: column;
+  }
+
+  .chat-input-row {
+    flex-direction: column;
+  }
+
+  .ask-btn {
+    min-height: 50px;
+  }
+
+  .sources-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+
+  .document-card {
+    align-items: flex-start;
+
+    flex-wrap: wrap;
+  }
+
+  .document-info {
+    min-width: 0;
+  }
+
+  .document-actions {
+    padding-left: 64px;
+  }
+
+  .chat-header h2 {
+    font-size: 21px;
+  }
+
+  .answer-text {
+    font-size: 13px;
+  }
+}
+/* FINANCIAL REPORT COMPARISON */
+.comparison-section {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid rgba(0, 220, 255, 0.25);
+  border-radius: 14px;
+  background: rgba(0, 180, 220, 0.04);
+}
+
+.comparison-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.comparison-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid rgba(0, 220, 255, 0.2);
+  border-radius: 8px;
+  cursor: pointer;
+  color: inherit;
+}
+
+.comparison-item input[type="checkbox"] {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: #00d9ff;
+  cursor: pointer;
+}
