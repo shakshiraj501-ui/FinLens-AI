@@ -53,8 +53,8 @@ load_dotenv(ENV_FILE)
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GEMINI_MODEL = os.getenv(
-    "GEMINI_MODEL",
-    "gemini-3-flash-preview"
+   "GEMINI_MODEL",
+"gemini-3.5-flash-lite"
 )
 SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "").strip()
 SEC_BASE_URL = "https://www.sec.gov"
@@ -88,7 +88,9 @@ else:
 
 EMBEDDING_MODEL = "gemini-embedding-001"
 EMBEDDING_DIMENSIONS = 768
-EMBEDDING_BATCH_SIZE = 50
+EMBEDDING_BATCH_SIZE = 10
+
+
 
 
 def generate_embeddings(texts, task_type):
