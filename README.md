@@ -1,4 +1,10 @@
-# FinLens AI 💹
+# FinLens AI
+
+**Financial Intelligence, Powered by AI**
+
+🚀 **Live Demo:** https://finlens-ai-web.onrender.com
+
+An AI-powered financial document analysis platform using RAG, Gemini AI, and source-page citations.# FinLens AI 💹
 
 ### Financial Intelligence, Powered by AI
 
