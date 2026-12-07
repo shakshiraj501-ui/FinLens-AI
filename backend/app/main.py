@@ -27,7 +27,10 @@ from playwright.sync_api import sync_playwright
 
 from google import genai
 from google.genai import types
-
+try:
+    from sentence_transformers import SentenceTransformer
+except ImportError:
+    SentenceTransformer = None
 
 # ============================================================
 # FINLENS AI - PATHS
@@ -86,34 +89,73 @@ else:
 # EMBEDDING MODEL
 # ============================================================
 
-EMBEDDING_MODEL = "gemini-embedding-001"
-EMBEDDING_DIMENSIONS = 768
+LOCAL_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
+
+USE_LOCAL_EMBEDDINGS = SentenceTransformer is not None
+
+EMBEDDING_MODEL = (
+    LOCAL_EMBEDDING_MODEL
+    if USE_LOCAL_EMBEDDINGS
+    else GEMINI_EMBEDDING_MODEL
+)
+
+EMBEDDING_DIMENSIONS = (
+    384 if USE_LOCAL_EMBEDDINGS else 768
+)
+
 EMBEDDING_BATCH_SIZE = 10
 
+embedding_model = None
 
+
+def get_embedding_model():
+    global embedding_model
+
+    if SentenceTransformer is None:
+        raise RuntimeError("Local embedding model is unavailable")
+
+    if embedding_model is None:
+        print("Loading local embedding model...")
+        embedding_model = SentenceTransformer(
+            LOCAL_EMBEDDING_MODEL
+        )
+        print("Local embedding model loaded")
+
+    return embedding_model
 
 
 def generate_embeddings(texts, task_type):
 
-    if not gemini_client:
-        raise RuntimeError(
-            "Gemini client is not initialized"
+    if not texts:
+        return np.empty(
+            (0, EMBEDDING_DIMENSIONS),
+            dtype="float32"
         )
+
+    if USE_LOCAL_EMBEDDINGS:
+        model = get_embedding_model()
+
+        embeddings = model.encode(
+            texts,
+            batch_size=EMBEDDING_BATCH_SIZE,
+            convert_to_numpy=True,
+            normalize_embeddings=True,
+            show_progress_bar=False
+        )
+
+        return np.asarray(embeddings, dtype="float32")
+
+    if not gemini_client:
+        raise RuntimeError("Gemini client is not initialized")
 
     all_embeddings = []
 
-    for start in range(
-        0,
-        len(texts),
-        EMBEDDING_BATCH_SIZE
-    ):
-
-        batch = texts[
-            start:start + EMBEDDING_BATCH_SIZE
-        ]
+    for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
+        batch = texts[start:start + EMBEDDING_BATCH_SIZE]
 
         response = gemini_client.models.embed_content(
-            model=EMBEDDING_MODEL,
+            model=GEMINI_EMBEDDING_MODEL,
             contents=batch,
             config=types.EmbedContentConfig(
                 task_type=task_type,
@@ -122,34 +164,21 @@ def generate_embeddings(texts, task_type):
         )
 
         if not response.embeddings:
-            raise RuntimeError(
-                "Gemini returned empty embeddings"
-            )
+            raise RuntimeError("Gemini returned empty embeddings")
 
         if len(response.embeddings) != len(batch):
-            raise RuntimeError(
-                "Embedding count does not match input count"
-            )
+            raise RuntimeError("Embedding count does not match input count")
 
         for embedding in response.embeddings:
-            all_embeddings.append(
-                embedding.values
-            )
+            all_embeddings.append(embedding.values)
 
-    embeddings = np.asarray(
-        all_embeddings,
-        dtype="float32"
-    )
+    embeddings = np.asarray(all_embeddings, dtype="float32")
 
-    norms = np.linalg.norm(
-        embeddings,
-        axis=1,
-        keepdims=True
-    )
-
+    norms = np.linalg.norm(embeddings, axis=1, keepdims=True)
     norms[norms == 0] = 1
 
     return embeddings / norms
+
 
 # ============================================================
 # RAG STORAGE

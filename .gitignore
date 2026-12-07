@@ -38,3 +38,15 @@ backend/*.html
 *_before_*.py
 *.backup.*
 patch_*.py
+# Local databases and logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Environment secrets
+*.pem
+*.key
+# Additional backup files
+*.bak
+*-backup.*
