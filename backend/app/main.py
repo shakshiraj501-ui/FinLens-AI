@@ -4,9 +4,13 @@ import os
 import re
 import json
 import hashlib
+import time
+import io
+import zipfile
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 from typing import Optional, List
+
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(
         asyncio.WindowsProactorEventLoopPolicy()
@@ -23,6 +27,7 @@ import numpy as np
 
 from bs4 import BeautifulSoup
 from pypdf import PdfReader
+from docx import Document
 from playwright.sync_api import sync_playwright
 
 from google import genai
@@ -124,7 +129,6 @@ def get_embedding_model():
 
     return embedding_model
 
-
 def generate_embeddings(texts, task_type):
 
     if not texts:
@@ -152,18 +156,50 @@ def generate_embeddings(texts, task_type):
     all_embeddings = []
 
     for start in range(0, len(texts), EMBEDDING_BATCH_SIZE):
+
         batch = texts[start:start + EMBEDDING_BATCH_SIZE]
 
-        response = gemini_client.models.embed_content(
-            model=GEMINI_EMBEDDING_MODEL,
-            contents=batch,
-            config=types.EmbedContentConfig(
-                task_type=task_type,
-                output_dimensionality=EMBEDDING_DIMENSIONS
-            )
-        )
+        response = None
 
-        if not response.embeddings:
+        for attempt in range(5):
+
+            try:
+                # Keep requests below the free-tier rate limit.
+                time.sleep(0.7)
+
+                response = gemini_client.models.embed_content(
+                    model=GEMINI_EMBEDDING_MODEL,
+                    contents=batch,
+                    config=types.EmbedContentConfig(
+                        task_type=task_type,
+                        output_dimensionality=EMBEDDING_DIMENSIONS
+                    )
+                )
+
+                break
+
+            except Exception as e:
+
+                error_message = str(e)
+
+                is_rate_limit = (
+                    "429" in error_message
+                    or "RESOURCE_EXHAUSTED" in error_message
+                )
+
+                if not is_rate_limit or attempt == 4:
+                    raise
+
+                wait_time = min(5 * (2 ** attempt), 60)
+
+                print(
+                    f"Gemini embedding quota reached. "
+                    f"Retrying in {wait_time} seconds..."
+                )
+
+                time.sleep(wait_time)
+
+        if not response or not response.embeddings:
             raise RuntimeError("Gemini returned empty embeddings")
 
         if len(response.embeddings) != len(batch):
@@ -178,7 +214,6 @@ def generate_embeddings(texts, task_type):
     norms[norms == 0] = 1
 
     return embeddings / norms
-
 
 # ============================================================
 # RAG STORAGE
@@ -329,10 +364,10 @@ def categorize_document(url: str):
 
 
 # ============================================================
-# FIND PDF LINKS
+# FIND PDF AND DOCX LINKS
 # ============================================================
 
-def find_pdf_links(html: str, base_url: str):
+def find_document_links(html: str, base_url: str):
 
     soup = BeautifulSoup(
         html,
@@ -340,11 +375,9 @@ def find_pdf_links(html: str, base_url: str):
     )
 
     links = set()
+    supported_extensions = (".pdf", ".docx")
 
-    # --------------------------------------------------------
     # A TAGS
-    # --------------------------------------------------------
-
     for tag in soup.find_all("a"):
 
         href = tag.get("href")
@@ -352,71 +385,47 @@ def find_pdf_links(html: str, base_url: str):
         if not href:
             continue
 
-        full_url = urljoin(
-            base_url,
-            href
-        )
+        full_url = urljoin(base_url, href)
+        parsed = urlparse(full_url)
 
-        if ".pdf" in full_url.lower():
+        if parsed.path.lower().endswith(supported_extensions):
             links.add(full_url)
 
-    # --------------------------------------------------------
     # IFRAME / EMBED / OBJECT
-    # --------------------------------------------------------
+    for tag in soup.find_all(["iframe", "embed", "object"]):
 
-    for tag in soup.find_all(
-        ["iframe", "embed", "object"]
-    ):
-
-        for attr in [
-            "src",
-            "data"
-        ]:
+        for attr in ["src", "data"]:
 
             value = tag.get(attr)
 
             if not value:
                 continue
 
-            full_url = urljoin(
-                base_url,
-                value
-            )
+            full_url = urljoin(base_url, value)
+            parsed = urlparse(full_url)
 
-            if ".pdf" in full_url.lower():
+            if parsed.path.lower().endswith(supported_extensions):
                 links.add(full_url)
 
-    # --------------------------------------------------------
     # DATA ATTRIBUTES
-    # --------------------------------------------------------
-
     for tag in soup.find_all(True):
 
-        for attr in [
-            "data-url",
-            "data-href",
-            "data-pdf"
-        ]:
+        for attr in ["data-url", "data-href", "data-pdf", "data-docx"]:
 
             value = tag.get(attr)
 
             if not value:
                 continue
 
-            full_url = urljoin(
-                base_url,
-                value
-            )
+            full_url = urljoin(base_url, value)
+            parsed = urlparse(full_url)
 
-            if ".pdf" in full_url.lower():
+            if parsed.path.lower().endswith(supported_extensions):
                 links.add(full_url)
 
-    # --------------------------------------------------------
     # REGEX FALLBACK
-    # --------------------------------------------------------
-
     pattern = (
-        r'https?://[^\s"\']+\.pdf'
+        r'https?://[^\s"\']+\.(?:pdf|docx)'
         r'(?:\?[^\s"\']*)?'
     )
 
@@ -437,6 +446,7 @@ def find_pdf_links(html: str, base_url: str):
     return sorted(links)
 
 
+
 # ============================================================
 # PLAYWRIGHT SYNC SCRAPER
 # ============================================================
@@ -446,24 +456,16 @@ def scrape_with_playwright_sync(url: str):
     browser = None
 
     try:
-
         print()
         print("=" * 70)
-        print("FINLENS AI - STARTING PLAYWRIGHT SCRAPE")
+        print("FINLENS AI - STARTING SMART PLAYWRIGHT SCRAPE")
         print("=" * 70)
         print("URL:", url)
 
         with sync_playwright() as p:
 
             print("Launching Chromium...")
-
-            browser = p.chromium.launch(
-                headless=True
-            )
-
-            print(
-                "Chromium launched successfully"
-            )
+            browser = p.chromium.launch(headless=True)
 
             page = browser.new_page(
                 user_agent=(
@@ -476,152 +478,253 @@ def scrape_with_playwright_sync(url: str):
                 )
             )
 
-            print("Opening website...")
+            page.set_default_navigation_timeout(20000)
 
+            print("Opening main website...")
             response = page.goto(
                 url,
                 wait_until="domcontentloaded",
-                timeout=60000
+                timeout=20000
             )
 
-            print(
-                "Page opened successfully"
-            )
-
-            status = None
-
-            if response:
-                status = response.status
-
-            print(
-                "HTTP Status:",
-                status
-            )
-
-            print(
-                "Waiting for page content..."
-            )
-
-            page.wait_for_timeout(5000)
-
+            status = response.status if response else None
             final_url = page.url
-
-            print(
-                "Final URL:",
-                final_url
-            )
-
             title = page.title()
 
-            print(
-                "Title:",
-                title
-            )
+            print("HTTP Status:", status)
+            print("Final URL:", final_url)
+            print("Title:", title)
 
-            html = page.content()
+            # ------------------------------------------------
+            # COLLECT PDF AND DOCX LINKS
+            # ------------------------------------------------
 
-            print(
-                "HTML length:",
-                len(html)
-            )
+            document_links = set()
+            candidate_pages = []
+            candidate_page_urls = set()
+            visited_pages = set()
 
-            print(
-                "Searching PDF links..."
-            )
+            base_host = (
+                urlparse(final_url).hostname or ""
+            ).lower().removeprefix("www.")
 
-            pdf_links = find_pdf_links(
-                html,
-                final_url
-            )
+            keywords = [
+                "annual",
+                "quarter",
+                "financial",
+                "earnings",
+                "results",
+                "reports",
+                "report",
+                "filing",
+                "filings",
+                "download",
+                "investor",
+                "10-k",
+                "10-q"
+            ]
 
-            links = page.locator("a").all()
+            supported_extensions = (".pdf", ".docx")
 
-            print(
-                "Checking DOM links:",
-                len(links)
-            )
-
-            for link in links:
+            def collect_page_links(current_page_url):
 
                 try:
+                    html = page.content()
 
-                    href = link.get_attribute(
-                        "href"
+                    # Detect document URLs embedded in HTML.
+                    found_documents = find_document_links(
+                        html,
+                        current_page_url
+                    )
+                    document_links.update(found_documents)
+
+                    anchors = page.locator("a").evaluate_all(
+                        """anchors => anchors.map(a => ({
+                            href: a.href,
+                            text: (
+                                a.innerText ||
+                                a.getAttribute('aria-label') ||
+                                a.title ||
+                                ''
+                            ).trim()
+                        }))"""
                     )
 
-                    if not href:
-                        continue
+                    for anchor in anchors:
 
-                    full_url = urljoin(
-                        final_url,
-                        href
-                    )
+                        href = anchor.get("href", "")
+                        anchor_text = anchor.get("text", "")
 
-                    if ".pdf" in full_url.lower():
+                        if not href:
+                            continue
 
-                        pdf_links.append(
-                            full_url
+                        full_url = urljoin(
+                            current_page_url,
+                            href
                         )
 
-                except Exception:
+                        parsed = urlparse(full_url)
+
+                        if parsed.scheme not in ("http", "https"):
+                            continue
+
+                        # Collect direct PDF/DOCX links even when hosted
+                        # on an external CDN such as Microsoft's CDN.
+                        if parsed.path.lower().endswith(
+                            supported_extensions
+                        ):
+                            document_links.add(full_url)
+                            continue
+
+                        # Only crawl HTML pages on the original domain
+                        # or its subdomains. Do not crawl external sites.
+                        host = (
+                            parsed.hostname or ""
+                        ).lower().removeprefix("www.")
+
+                        if not (
+                            host == base_host
+                            or host.endswith("." + base_host)
+                        ):
+                            continue
+
+                        if full_url in visited_pages:
+                            continue
+
+                        if full_url in candidate_page_urls:
+                            continue
+
+                        search_text = (
+                            full_url + " " + anchor_text
+                        ).lower()
+
+                        score = sum(
+                            1 for word in keywords
+                            if word in search_text
+                        )
+
+                        if score > 0:
+                            candidate_pages.append(
+                                (score, full_url)
+                            )
+                            candidate_page_urls.add(full_url)
+
+                except Exception as e:
+                    print(
+                        "Page extraction warning:",
+                        str(e)
+                    )
+
+            # Scan the main investor-relations page first.
+            print()
+            print("Scanning main investor relations page...")
+            collect_page_links(final_url)
+
+            # ------------------------------------------------
+            # CRAWL UP TO 5 RELEVANT REPORT PAGES
+            # ------------------------------------------------
+
+            max_extra_pages = 5
+            pages_scanned = 0
+
+            while (
+                candidate_pages
+                and pages_scanned < max_extra_pages
+            ):
+
+                candidate_pages.sort(
+                    key=lambda item: item[0],
+                    reverse=True
+                )
+
+                score, next_url = candidate_pages.pop(0)
+
+                if next_url in visited_pages:
                     continue
 
-            pdf_links = sorted(
-                set(pdf_links)
-            )
+                visited_pages.add(next_url)
 
-            print(
-                "PDF links found:",
-                len(pdf_links)
-            )
+                try:
+                    print()
+                    print("Scanning report page:", next_url)
+
+                    page.goto(
+                        next_url,
+                        wait_until="domcontentloaded",
+                        timeout=20000
+                    )
+
+                    page.wait_for_timeout(400)
+                    collect_page_links(page.url)
+
+                    pages_scanned += 1
+
+                    print(
+                        "Pages scanned:",
+                        pages_scanned
+                    )
+
+                except Exception as e:
+                    print(
+                        "Could not scan page:",
+                        next_url,
+                        str(e)
+                    )
+
+            # ------------------------------------------------
+            # BUILD DOCUMENT LIST
+            # ------------------------------------------------
 
             documents = []
 
-            for pdf_url in pdf_links:
+            for document_url in sorted(document_links):
 
-                parsed = urlparse(
-                    pdf_url
-                )
+                parsed = urlparse(document_url)
+                extension = Path(parsed.path).suffix.lower()
 
-                filename = Path(
-                    parsed.path
-                ).name
+                if extension not in supported_extensions:
+                    continue
+
+                filename = Path(parsed.path).name
 
                 if not filename:
-                    filename = "document.pdf"
+                    filename = "document" + extension
 
-                filename = safe_filename(
-                    filename
-                )
+                filename = safe_filename(filename)
 
-                if not filename.lower().endswith(
-                    ".pdf"
-                ):
-                    filename += ".pdf"
+                if not filename.lower().endswith(extension):
+                    filename += extension
 
                 documents.append(
                     {
                         "filename": filename,
-                        "url": pdf_url,
-                        "category": categorize_document(
-                            pdf_url
-                        )
+                        "url": document_url,
+                        "file_type": extension.replace(".", "").upper(),
+                        "category": categorize_document(document_url)
                     }
                 )
 
-            browser.close()
-
-            browser = None
-
-            print("Browser closed")
-
-            print("=" * 70)
-            print("SCRAPING COMPLETED")
-            print(
-                "PDF COUNT:",
-                len(documents)
+            pdf_count = sum(
+                1 for item in documents
+                if item["file_type"] == "PDF"
             )
+
+            docx_count = sum(
+                1 for item in documents
+                if item["file_type"] == "DOCX"
+            )
+
+            print()
             print("=" * 70)
+            print("SMART SCRAPING COMPLETED")
+            print("EXTRA PAGES SCANNED:", pages_scanned)
+            print("TOTAL DOCUMENTS:", len(documents))
+            print("PDF COUNT:", pdf_count)
+            print("DOCX COUNT:", docx_count)
+            print("=" * 70)
+
+            browser.close()
+            browser = None
 
             return {
                 "success": True,
@@ -629,33 +732,24 @@ def scrape_with_playwright_sync(url: str):
                 "final_url": final_url,
                 "title": title,
                 "status": status,
-                "pdf_count": len(documents),
+                "document_count": len(documents),
+                "pdf_count": pdf_count,
+                "docx_count": docx_count,
                 "documents": documents
             }
 
     except Exception as e:
 
         error_message = (
-            f"{type(e).__name__}: "
-            f"{repr(e)}"
+            f"{type(e).__name__}: {repr(e)}"
         )
 
-        print()
-        print("=" * 70)
-        print("PLAYWRIGHT SCRAPING ERROR")
-        print("=" * 70)
         print(
-            "ERROR TYPE:",
-            type(e).__name__
+            "PLAYWRIGHT SCRAPING ERROR:",
+            error_message
         )
-        print(
-            "ERROR:",
-            repr(e)
-        )
-        print("=" * 70)
 
         if browser:
-
             try:
                 browser.close()
             except Exception:
@@ -664,7 +758,9 @@ def scrape_with_playwright_sync(url: str):
         return {
             "success": False,
             "url": url,
+            "document_count": 0,
             "pdf_count": 0,
+            "docx_count": 0,
             "documents": [],
             "error": error_message
         }
@@ -690,19 +786,12 @@ async def download_pdf(
     pdf_url: str,
     filename: str
 ):
+    """
+    Download and validate a PDF or DOCX document.
 
-    filename = safe_filename(
-        filename
-    )
-
-    if not filename.lower().endswith(
-        ".pdf"
-    ):
-        filename += ".pdf"
-
-    output_path = (
-        DOWNLOAD_DIR / filename
-    )
+    The function keeps its historical name so existing API calls
+    remain compatible, but it now supports both document formats.
+    """
 
     headers = {
         "User-Agent": (
@@ -715,37 +804,121 @@ async def download_pdf(
         ),
         "Accept": (
             "application/pdf,"
+            "application/vnd.openxmlformats-officedocument."
+            "wordprocessingml.document,"
             "application/octet-stream,"
             "*/*"
-        ),
-        "Referer": (
-            "https://investor.apple.com/"
         )
     }
 
     async with httpx.AsyncClient(
         follow_redirects=True,
-        timeout=60,
+        timeout=90,
         headers=headers
     ) as client:
 
-        response = await client.get(
-            pdf_url
-        )
-
+        response = await client.get(pdf_url)
         response.raise_for_status()
-
         content = response.content
+        final_url = str(response.url)
 
-    output_path.write_bytes(
-        content
-    )
+    if not content:
+        raise ValueError("The server returned an empty document.")
+
+    # Validate the actual file content instead of trusting its URL.
+    if content.startswith(b"%PDF-"):
+        extension = ".pdf"
+        file_type = "PDF"
+
+    else:
+        try:
+            with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                archive_names = set(archive.namelist())
+                is_docx = (
+                    "word/document.xml" in archive_names
+                    and "[Content_Types].xml" in archive_names
+                )
+        except (zipfile.BadZipFile, OSError):
+            is_docx = False
+
+        if not is_docx:
+            content_type = response.headers.get(
+                "content-type",
+                "unknown"
+            )
+            raise ValueError(
+                "Downloaded content is not a valid PDF or DOCX file. "
+                f"Server content-type: {content_type}"
+            )
+
+        extension = ".docx"
+        file_type = "DOCX"
+
+    # Keep the requested base filename, but use the verified extension.
+    requested_name = safe_filename(filename or "")
+    stem = Path(requested_name).stem.strip()
+
+    if not stem or stem.lower() in {"document", "document.pdf", "document.docx"}:
+        final_path_name = Path(urlparse(final_url).path).name
+        stem = Path(final_path_name).stem or "document"
+
+    stem = safe_filename(stem)
+    final_filename = f"{stem}{extension}"
+    output_path = DOWNLOAD_DIR / final_filename
+
+    # Never overwrite an existing file. If the exact same document is
+    # already present, reuse it; otherwise choose a collision-safe name.
+    if output_path.exists():
+        try:
+            if output_path.read_bytes() == content:
+                return {
+                    "filename": output_path.name,
+                    "path": str(output_path),
+                    "size": output_path.stat().st_size,
+                    "url": pdf_url,
+                    "final_url": final_url,
+                    "file_type": file_type,
+                    "already_exists": True
+                }
+        except OSError:
+            pass
+
+        counter = 2
+        while True:
+            candidate_name = f"{stem}__{counter}{extension}"
+            candidate_path = DOWNLOAD_DIR / candidate_name
+
+            if not candidate_path.exists():
+                final_filename = candidate_name
+                output_path = candidate_path
+                break
+
+            try:
+                if candidate_path.read_bytes() == content:
+                    return {
+                        "filename": candidate_path.name,
+                        "path": str(candidate_path),
+                        "size": candidate_path.stat().st_size,
+                        "url": pdf_url,
+                        "final_url": final_url,
+                        "file_type": file_type,
+                        "already_exists": True
+                    }
+            except OSError:
+                pass
+
+            counter += 1
+
+    output_path.write_bytes(content)
 
     return {
-        "filename": filename,
+        "filename": final_filename,
         "path": str(output_path),
         "size": len(content),
-        "url": pdf_url
+        "url": pdf_url,
+        "final_url": final_url,
+        "file_type": file_type,
+        "already_exists": False
     }
 
 
@@ -822,6 +995,58 @@ def extract_pdf_text(
                 f"{repr(e)}"
             )
         }
+def extract_docx_text(docx_path: Path):
+    try:
+        document = Document(str(docx_path))
+
+        text_parts = []
+
+        # Extract paragraphs
+        for paragraph in document.paragraphs:
+            text = paragraph.text.strip()
+            if text:
+                text_parts.append(text)
+
+        # Extract tables
+        for table in document.tables:
+            for row in table.rows:
+                cells = [
+                    cell.text.strip()
+                    for cell in row.cells
+                    if cell.text.strip()
+                ]
+
+                if cells:
+                    text_parts.append(" | ".join(cells))
+
+        full_text = "\n\n".join(text_parts)
+
+        # DOCX does not provide reliable page boundaries.
+        # Use one document section for source references.
+        page_data = []
+
+        if full_text:
+            page_data.append({
+                "page": "DOCX section 1",
+                "text": full_text
+            })
+
+        return {
+            "pages": 0,
+            "text": full_text,
+            "text_length": len(full_text),
+            "page_data": page_data
+        }
+
+    except Exception as e:
+        return {
+            "pages": 0,
+            "text": "",
+            "text_length": 0,
+            "page_data": [],
+            "error": f"{type(e).__name__}: {repr(e)}"
+        }
+
 
 
 # ============================================================
@@ -974,9 +1199,10 @@ def build_rag_index(
     print("Document:", filename)
     print("=" * 70)
 
-    extracted = extract_pdf_text(
-        pdf_path
-    )
+    if pdf_path.suffix.lower() == ".docx":
+        extracted = extract_docx_text(pdf_path)
+    else:
+        extracted = extract_pdf_text(pdf_path)
 
     page_data = extracted.get(
         "page_data",
@@ -984,15 +1210,15 @@ def build_rag_index(
     )
 
     if not page_data:
-
         raise ValueError(
-            "No readable text found in PDF"
+            "No readable text found in document"
         )
 
     chunks = create_chunks(
         page_data,
         filename
     )
+
 
     if not chunks:
 
@@ -1166,8 +1392,18 @@ def search_rag(filename: str, question: str, top_k=5):
             "product lines"
         ]
     )
+    broad_financial_question = any(
+        phrase in question_lower
+        for phrase in [
+            "financial highlights",
+            "key financial",
+            "financial performance",
+            "financial summary",
+            "financial overview"
+        ]
+    )
 
-    financial_question = any(
+    financial_question = broad_financial_question or any(
         term in question_lower
         for term in [
             "net income",
@@ -1192,7 +1428,16 @@ def search_rag(filename: str, question: str, top_k=5):
 
     if "gross margin" in question_lower:
         financial_terms.append("gross margin")
-
+    if broad_financial_question:
+        financial_terms.extend([
+            "total net sales",
+            "net sales",
+            "net income",
+            "operating income",
+            "gross margin",
+            "income before provision for income taxes",
+            "earnings per share"
+        ])
     keywords = [
         word.lower()
         for word in re.findall(r"[A-Za-z0-9]+", question)
@@ -1287,8 +1532,7 @@ def search_rag(filename: str, question: str, top_k=5):
     if financial_question and financial_terms:
 
         financial_matches = []
-        requested_years = re.findall(r"\\b(?:20\\d{2})\\b", question_lower)
-
+        requested_years = re.findall(r"\b(?:20\d{2})\b", question_lower)
         for item in ranked:
 
             text_lower = item["text"].lower()
@@ -1300,10 +1544,10 @@ def search_rag(filename: str, question: str, top_k=5):
                 1 for year in requested_years
                 if year in text_lower
             )
-
             is_operations_statement = (
-                "consolidated statements of operations" in text_lower
-            )
+    "item 1. financial statements" in text_lower
+    and "condensed consolidated statements of operations" in text_lower
+)
 
             is_item_8 = "item 8" in str(item["page"]).lower()
 
@@ -1411,11 +1655,44 @@ Instructions:
 
 Answer:
 """
+    response = None
 
-    response = gemini_client.models.generate_content(
-        model=GEMINI_MODEL,
-        contents=prompt
-    )
+    for attempt in range(3):
+        try:
+            response = gemini_client.models.generate_content(
+                model=GEMINI_MODEL,
+                contents=prompt
+            )
+            break
+
+        except Exception as e:
+            error_text = str(e).upper()
+
+            is_temporary_error = any(
+                code in error_text
+                for code in [
+                    "503",
+                    "UNAVAILABLE",
+                    "429",
+                    "RESOURCE_EXHAUSTED",
+                    "500",
+                    "502",
+                    "504"
+                ]
+            )
+
+            if not is_temporary_error or attempt == 2:
+                raise
+
+            wait_seconds = 2 ** (attempt + 1)
+
+            print(
+                f"Gemini temporary error. "
+                f"Retrying in {wait_seconds} seconds. "
+                f"Attempt {attempt + 1}/3"
+            )
+
+            time.sleep(wait_seconds)
 
     answer = getattr(
         response,
@@ -1481,7 +1758,7 @@ Instructions:
 2. Keep every company's and report's information separate.
 3. Never mix financial values from different companies.
 4. Identify each report by its exact filename.
-5. Mention exact page numbers for financial values.
+5. Cite the exact source page for PDFs or section label for DOCX files.
 6. Preserve exact values and units from the reports.
 7. Compare equivalent financial metrics and periods.
 8. For percentage change, use:
@@ -1492,7 +1769,7 @@ Instructions:
 12. If a value is missing, say so instead of guessing.
 13. Do not assume two reports cover equivalent periods.
 14. Use a comparison table when appropriate.
-15. Cite filename and page number for important values.
+15. Cite filename and the exact page number or DOCX section label for important values.
 
 Answer:
 """
@@ -1546,26 +1823,38 @@ async def download_single_pdf(
             filename
         )
 
-        pdf_path = Path(result["path"])
+        document_path = Path(result["path"])
+
+        if document_path.suffix.lower() == ".docx":
+            extracted = extract_docx_text(document_path)
+            document_type = "DOCX"
+        else:
+            extracted = extract_pdf_text(document_path)
+            document_type = "PDF"
+
+        if not extracted.get("text"):
+            raise ValueError(
+                f"{document_type} downloaded, but no readable text was extracted."
+            )
 
         rag_result = await asyncio.to_thread(
             build_rag_index,
             result["filename"],
-            pdf_path
+            document_path
         )
-
-        extracted = extract_pdf_text(pdf_path)
 
         return {
             "success": True,
             "filename": result["filename"],
+            "document_type": document_type,
             "size": result["size"],
             "pages": extracted.get("pages", 0),
             "text_length": extracted.get("text_length", 0),
             "preview": extracted.get("text", "")[:3000],
             "rag_ready": True,
             "chunks": rag_result["chunks"],
-            "vectors": rag_result["vectors"]
+            "vectors": rag_result["vectors"],
+            "already_exists": result.get("already_exists", False)
         }
 
     except Exception as e:
@@ -1576,6 +1865,8 @@ async def download_single_pdf(
             "error": f"{type(e).__name__}: {repr(e)}",
             "rag_ready": False
         }
+
+
 # ============================================================
 # API - DOWNLOAD ALL
 # ============================================================
@@ -1657,12 +1948,10 @@ async def download_all(
                         "filename"
                     ],
                     "url": pdf_url,
-                    "size": result[
-                        "size"
-                    ],
-                    "category": document[
-                        "category"
-                    ]
+                    "size": result["size"],
+                    "file_type": result["file_type"],
+                    "category": document["category"],
+                    "already_exists": result.get("already_exists", False)
                 }
             )
 
@@ -1697,6 +1986,8 @@ async def download_all(
         "success": True,
         "website": request.url,
         "total_found": len(documents),
+        "pdf_count": scrape_result.get("pdf_count", 0),
+        "docx_count": scrape_result.get("docx_count", 0),
         "downloaded_count": len(downloaded),
         "failed_count": len(failed),
         "downloaded": downloaded,
@@ -1718,15 +2009,18 @@ async def process_all(limit: int = 5):
 
     limit = max(1, min(limit, 5))
 
-    pdf_files = sorted(
-        DOWNLOAD_DIR.glob("*.pdf")
+    document_files = sorted(
+        file_path
+        for file_path in DOWNLOAD_DIR.iterdir()
+        if file_path.is_file()
+        and file_path.suffix.lower() in {".pdf", ".docx"}
     )
 
     pending = [
-        pdf for pdf in pdf_files
+        file_path for file_path in document_files
         if (
-            pdf.name not in RAG_INDEXES
-            and not rag_index_is_saved(pdf.name)
+            file_path.name not in RAG_INDEXES
+            and not rag_index_is_saved(file_path.name)
         )
     ]
 
@@ -1735,17 +2029,17 @@ async def process_all(limit: int = 5):
     processed = []
     failed = []
 
-    for index, pdf_path in enumerate(batch, start=1):
+    for index, file_path in enumerate(batch, start=1):
 
         print()
         print(f"[RAG {index}/{len(batch)}]")
-        print("Processing:", pdf_path.name)
+        print("Processing:", file_path.name)
 
         try:
             result = await asyncio.to_thread(
                 build_rag_index,
-                pdf_path.name,
-                pdf_path
+                file_path.name,
+                file_path
             )
 
             processed.append(result)
@@ -1756,21 +2050,21 @@ async def process_all(limit: int = 5):
             print("RAG FAILED:", error_message)
 
             failed.append({
-                "filename": pdf_path.name,
+                "filename": file_path.name,
                 "error": error_message
             })
 
     remaining = sum(
-        1 for pdf in DOWNLOAD_DIR.glob("*.pdf")
+        1 for file_path in document_files
         if (
-            pdf.name not in RAG_INDEXES
-            and not rag_index_is_saved(pdf.name)
+            file_path.name not in RAG_INDEXES
+            and not rag_index_is_saved(file_path.name)
         )
     )
 
     return {
         "success": True,
-        "total_files": len(pdf_files),
+        "total_files": len(document_files),
         "processed_count": len(processed),
         "failed_count": len(failed),
         "remaining_count": remaining,
@@ -1783,64 +2077,58 @@ async def get_documents():
 
     documents = []
 
-    # --------------------------------------------------------
     # DOWNLOADS
-    # --------------------------------------------------------
+    for file_path in DOWNLOAD_DIR.iterdir():
 
-    for pdf_path in DOWNLOAD_DIR.glob(
-        "*.pdf"
-    ):
-
-        try:
-
-            stat = pdf_path.stat()
-
-            documents.append(
-                {
-                    "filename": pdf_path.name,
-                    "path": str(pdf_path),
-                    "size": stat.st_size,
-                    "category": categorize_document(
-                        pdf_path.name
-                    ),
-                    "rag_ready": (
-                        pdf_path.name in RAG_INDEXES
-                        or rag_index_is_saved(pdf_path.name)
-                    )
-                }
-            )
-
-        except Exception:
+        if (
+            not file_path.is_file()
+            or file_path.suffix.lower() not in {".pdf", ".docx"}
+        ):
             continue
 
-    # --------------------------------------------------------
-    # UPLOADS
-    # --------------------------------------------------------
+        try:
+            stat = file_path.stat()
 
-    for pdf_path in UPLOAD_DIR.glob(
-        "*.pdf"
-    ):
+            documents.append({
+                "filename": file_path.name,
+                "path": str(file_path),
+                "size": stat.st_size,
+                "category": categorize_document(file_path.name),
+                "rag_ready": (
+                    file_path.name in RAG_INDEXES
+                    or rag_index_is_saved(file_path.name)
+                )
+            })
+
+        except Exception as e:
+            print("Download document error:", repr(e))
+            continue
+
+    # UPLOADS
+    for file_path in UPLOAD_DIR.iterdir():
+
+        if (
+            not file_path.is_file()
+            or file_path.suffix.lower() not in {".pdf", ".docx"}
+        ):
+            continue
 
         try:
+            stat = file_path.stat()
 
-            stat = pdf_path.stat()
+            documents.append({
+                "filename": file_path.name,
+                "path": str(file_path),
+                "size": stat.st_size,
+                "category": categorize_document(file_path.name),
+                "rag_ready": (
+                    file_path.name in RAG_INDEXES
+                    or rag_index_is_saved(file_path.name)
+                )
+            })
 
-            documents.append(
-                {
-                    "filename": pdf_path.name,
-                    "path": str(pdf_path),
-                    "size": stat.st_size,
-                    "category": categorize_document(
-                        pdf_path.name
-                    ),
-                    "rag_ready": (
-                        pdf_path.name in RAG_INDEXES
-                        or rag_index_is_saved(pdf_path.name)
-                    )
-                }
-            )
-
-        except Exception:
+        except Exception as e:
+            print("Upload document error:", repr(e))
             continue
 
     return {
@@ -1867,10 +2155,10 @@ async def upload_pdf(
 
         filename = safe_filename(file.filename)
 
-        if not filename.lower().endswith(".pdf"):
+        if Path(filename).suffix.lower() not in {".pdf", ".docx"}:
             raise HTTPException(
                 status_code=400,
-                detail="Only PDF files are allowed"
+                detail="Only PDF and DOCX files are allowed"
             )
 
         stem = Path(filename).stem
@@ -1890,14 +2178,18 @@ async def upload_pdf(
         if not content:
             raise HTTPException(
                 status_code=400,
-                detail="Uploaded PDF is empty"
+                detail="Uploaded document is empty"
             )
 
         output_path.write_bytes(content)
 
-        extracted = extract_pdf_text(output_path)
+        if output_path.suffix.lower() == ".docx":
+            extracted = extract_docx_text(output_path)
+        else:
+            extracted = extract_pdf_text(output_path)
 
-        rag_result = build_rag_index(
+        rag_result = await asyncio.to_thread(
+            build_rag_index,
             filename,
             output_path
         )
@@ -1923,63 +2215,57 @@ async def upload_pdf(
             "error": f"{type(e).__name__}: {repr(e)}"
         }
 
+# ============================================================
+# API - ANALYZE PDF / DOCX
+# ============================================================
+
 @app.post("/api/analyze")
 async def analyze_pdf(
     file: UploadFile = File(...)
 ):
-
     try:
-
         if not file.filename:
-
             raise HTTPException(
                 status_code=400,
                 detail="Filename missing"
             )
 
-        filename = safe_filename(
-            file.filename
-        )
+        filename = safe_filename(file.filename)
+        extension = Path(filename).suffix.lower()
 
-        if not filename.lower().endswith(
-            ".pdf"
-        ):
-
+        if extension not in {".pdf", ".docx"}:
             raise HTTPException(
                 status_code=400,
-                detail="Only PDF files are allowed"
+                detail="Only PDF and DOCX files are allowed"
             )
-
-        output_path = (
-            UPLOAD_DIR / filename
-        )
 
         content = await file.read()
 
-        output_path.write_bytes(
-            content
-        )
+        if not content:
+            raise HTTPException(
+                status_code=400,
+                detail="Uploaded document is empty"
+            )
 
-        extracted = extract_pdf_text(
-            output_path
-        )
+        output_path = UPLOAD_DIR / filename
+        output_path.write_bytes(content)
 
-        if not extracted.get(
-            "text"
-        ):
+        if extension == ".docx":
+            extracted = extract_docx_text(output_path)
+            document_type = "DOCX"
+        else:
+            extracted = extract_pdf_text(output_path)
+            document_type = "PDF"
 
+        if not extracted.get("text"):
             return {
                 "success": False,
                 "filename": filename,
                 "message": (
-                    "PDF was uploaded but "
-                    "no readable text was found."
+                    f"{document_type} was uploaded, "
+                    "but no readable text was found."
                 )
             }
-
-        # ----------------------------------------------------
-        # BUILD RAG INDEX
-        # ----------------------------------------------------
 
         rag_result = await asyncio.to_thread(
             build_rag_index,
@@ -1990,28 +2276,16 @@ async def analyze_pdf(
         return {
             "success": True,
             "filename": filename,
-            "pages": extracted.get(
-                "pages",
-                0
-            ),
-            "text_length": extracted.get(
-                "text_length",
-                0
-            ),
-            "chunks": rag_result[
-                "chunks"
-            ],
-            "vectors": rag_result[
-                "vectors"
-            ],
-            "preview": extracted.get(
-                "text",
-                ""
-            )[:5000],
+            "document_type": document_type,
+            "pages": extracted.get("pages", 0),
+            "text_length": extracted.get("text_length", 0),
+            "chunks": rag_result["chunks"],
+            "vectors": rag_result["vectors"],
+            "rag_ready": True,
+            "preview": extracted.get("text", "")[:5000],
             "message": (
-                "PDF processed successfully. "
-                "RAG index created and ready "
-                "for Gemini questions."
+                f"{document_type} processed successfully. "
+                "RAG index created and ready for questions."
             )
         }
 
@@ -2019,18 +2293,11 @@ async def analyze_pdf(
         raise
 
     except Exception as e:
-
-        print(
-            "ANALYZE ERROR:",
-            repr(e)
-        )
+        print("ANALYZE ERROR:", repr(e))
 
         return {
             "success": False,
-            "error": (
-                f"{type(e).__name__}: "
-                f"{repr(e)}"
-            )
+            "error": f"{type(e).__name__}: {repr(e)}"
         }
 
 
@@ -2058,10 +2325,9 @@ async def chat(
         # If filename is provided, use document RAG
         # ----------------------------------------------------
 
-                # ----------------------------------------------------
+        # ----------------------------------------------------
         # MULTI-DOCUMENT COMPARISON RAG
         # ----------------------------------------------------
-
         if request.filenames:
 
             if len(request.filenames) < 2 or len(request.filenames) > 5:
@@ -2081,12 +2347,13 @@ async def chat(
                     detail="Please select at least 2 different documents."
                 )
 
+
             for filename in filenames:
 
-                if not filename.lower().endswith(".pdf"):
+                if Path(filename).suffix.lower() not in {".pdf", ".docx"}:
                     raise HTTPException(
                         status_code=400,
-                        detail=f"Invalid PDF filename: {filename}"
+                        detail=f"Unsupported document format: {filename}"
                     )
 
                 if not find_pdf_path(filename):
@@ -2096,7 +2363,6 @@ async def chat(
                     )
 
             retrieved_chunks = []
-
             for filename in filenames:
 
                 chunks = await asyncio.to_thread(
