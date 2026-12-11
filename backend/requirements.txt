@@ -9,3 +9,4 @@ beautifulsoup4
 pypdf
 playwright
 google-genai
+python-docx
